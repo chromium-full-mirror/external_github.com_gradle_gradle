@@ -63,8 +63,7 @@ Breaking changes and removals are added to this chapter as they are made.
 [[removal_of_legacy_kotlin_dsl_script_templates]]
 === Removal of legacy Kotlin DSL script templates
 
-Older IDE versions used legacy script templates and dependency resolvers to support Kotlin DSL scripts.
-These types were deprecated and have been removed in Gradle 10.0.0:
+Gradle 10.0.0 removes these deprecated Kotlin DSL types:
 
 * `org.gradle.kotlin.dsl.InitScriptApi`
 * `org.gradle.kotlin.dsl.KotlinBuildScript`
@@ -72,10 +71,17 @@ These types were deprecated and have been removed in Gradle 10.0.0:
 * `org.gradle.kotlin.dsl.KotlinSettingsScript`
 * `org.gradle.kotlin.dsl.SettingsScriptApi`
 * `org.gradle.kotlin.dsl.precompile.PrecompiledScriptDependenciesResolver`
+
+The internal dependency resolvers and delegates behind these types are removed too:
+
 * `org.gradle.kotlin.dsl.resolver.KotlinBuildScriptDependenciesResolver`
 * `org.gradle.kotlin.dsl.support.delegates.GradleDelegate`
 * `org.gradle.kotlin.dsl.support.delegates.ProjectDelegate`
 * `org.gradle.kotlin.dsl.support.delegates.SettingsDelegate`
 
-Gradle gives IDEs the `KotlinGradleScriptTemplate`, `KotlinSettingsScriptTemplate` and `KotlinProjectScriptTemplate` script templates instead.
-If your IDE does not support the Kotlin DSL scripts of a Gradle 10.0.0 build, update the IDE to a recent version.
+Precompiled script plugins published with Gradle versions before 6.0 use these types and no longer apply.
+Use a version of the plugin published with Gradle 6.0 or later, as described in <<upgrading_version_8.adoc#kotlin_dsl_precompiled_gradle_lt_6,Applying Kotlin DSL precompiled scripts published with Gradle < 6.0>>.
+
+Older IDE versions used these script templates to support Kotlin DSL scripts.
+Recent IDE versions use `KotlinGradleScriptTemplate`, `KotlinSettingsScriptTemplate` and `KotlinProjectScriptTemplate` instead.
+If your IDE doesn't support Kotlin DSL scripts with Gradle 10.0.0, update it.
