@@ -554,7 +554,7 @@ junit = "5.12.0"
 
 [libraries]
 # ── Production ───────────────────────────────
-guava = { module = "com.google.guava:guava", version = "33.4.0-jre" }
+guava = { module = "com.google.guava:guava", version = "33.8.0-jre" }
 commons-lang3 = { module = "org.apache.commons:commons-lang3", version = "3.17.0" }
 
 # ── Testing ──────────────────────────────────
