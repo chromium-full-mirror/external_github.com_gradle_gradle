@@ -811,7 +811,7 @@ public abstract class Test extends AbstractTestTask implements JavaForkOptions, 
     /**
      * Configures retrying of failed tests.
      *
-     * @since 9.9.0
+     * @since 9.10.0
      */
     @Nested
     @Incubating
@@ -820,7 +820,7 @@ public abstract class Test extends AbstractTestTask implements JavaForkOptions, 
     /**
      * Configures retrying of failed tests.
      *
-     * @since 9.9.0
+     * @since 9.10.0
      */
     @Incubating
     public void retry(Action<? super TestRetryTaskExtension> action) {
