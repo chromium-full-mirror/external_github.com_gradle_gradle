@@ -58,9 +58,9 @@ dependencies {
     // ecosystem plugin: the plugin carriers' companion modules, in gradle-runtime-api-info.
     distributionCompanionModulesOnly(projects.xdlPluginDevelopmentPlugin)
 
-    // The agent skills of tools/skills: the plugins xdl-gradle-lang and xdl-lang, with the marketplace file that lists
-    // both. An agent installs them from the directory that `--print-tools-path` prints, so the skills and the programs
-    // of tools/bin are of one version.
+    // The agent skills of tools/skills: the flat raw skill directories (the two Gradle skills and the base
+    // xdl-authoring skill). An agent installs them from the directory that `--print-tools-path` prints, so the skills
+    // and the programs of tools/bin are of one version.
     distributionSkillsOnly(projects.xdlSkills)
 }
 
