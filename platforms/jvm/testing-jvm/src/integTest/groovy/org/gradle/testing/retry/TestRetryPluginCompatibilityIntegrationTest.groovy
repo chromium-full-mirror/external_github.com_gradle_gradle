@@ -16,7 +16,6 @@
 
 package org.gradle.testing.retry
 
-import org.gradle.util.GradleVersion
 import org.gradle.api.internal.tasks.testing.JvmTestExecutionSpec
 import org.gradle.api.internal.tasks.testing.TestExecuter
 import org.gradle.api.internal.tasks.testing.TestResultProcessor
@@ -32,7 +31,7 @@ class TestRetryPluginCompatibilityIntegrationTest extends AbstractIntegrationSpe
     static final String PLUGIN_DEPRECATION = "Applying the 'org.gradle.test-retry' plugin has been deprecated. " +
         "This is scheduled to be removed in Gradle 11. " +
         "Test retry is now built into Gradle. Remove the plugin and keep the 'retry { }' configuration of your Test tasks. " +
-        "Consult the upgrading guide for further information: https://docs.gradle.org/${GradleVersion.current().version}/userguide/upgrading_version_9.html#test_retry_plugin_deprecated"
+        "Consult the upgrading guide for further information: https://docs.gradle.org/current/userguide/upgrading_version_9.html#test_retry_plugin_deprecated"
 
     def setup() {
         file("src/test/java/org/acme/AcmeTest.java") << """
@@ -164,7 +163,7 @@ class TestRetryPluginCompatibilityIntegrationTest extends AbstractIntegrationSpe
                 println("by type: " + tasks.test.get().the<org.gradle.testretry.TestRetryTaskExtension>().maxRetries.get())
             """
         }
-        executer.expectDeprecationWarning(org.gradle.integtests.fixtures.executer.ExpectedDeprecationWarning.withMessage(PLUGIN_DEPRECATION))
+        executer.expectDocumentedDeprecationWarning(PLUGIN_DEPRECATION)
 
         when:
         succeeds("test")
@@ -238,7 +237,7 @@ class TestRetryPluginCompatibilityIntegrationTest extends AbstractIntegrationSpe
         buildFile << javaProject("id 'conv'") << """
             println("built-in sees: " + tasks.test.retry.maxRetries.get() + " " + tasks.test.retry.filter.excludeClasses.get())
         """
-        executer.expectDeprecationWarning(org.gradle.integtests.fixtures.executer.ExpectedDeprecationWarning.withMessage(PLUGIN_DEPRECATION))
+        executer.expectDocumentedDeprecationWarning(PLUGIN_DEPRECATION)
 
         when:
         succeeds("test")

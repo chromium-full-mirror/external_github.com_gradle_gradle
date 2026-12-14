@@ -26,13 +26,15 @@ import org.gradle.api.internal.tasks.testing.TestFramework;
 import org.gradle.api.internal.tasks.testing.TestResultProcessor;
 import org.gradle.api.internal.tasks.testing.WorkerTestDefinitionProcessorFactory;
 import org.gradle.api.internal.tasks.testing.filter.DefaultTestFilter;
+import org.gradle.api.internal.tasks.testing.junit.JUnitTestFramework;
+import org.gradle.api.internal.tasks.testing.junitplatform.JUnitPlatformTestFramework;
 import org.gradle.api.internal.tasks.testing.processors.MaxNParallelTestDefinitionProcessor;
 import org.gradle.api.internal.tasks.testing.processors.PatternMatchTestDefinitionProcessor;
 import org.gradle.api.internal.tasks.testing.processors.RestartEveryNTestDefinitionProcessor;
 import org.gradle.api.internal.tasks.testing.processors.RunPreviousFailedFirstTestDefinitionProcessor;
 import org.gradle.api.internal.tasks.testing.processors.TestMainAction;
 import org.gradle.api.internal.tasks.testing.results.TestRetryShieldingTestResultProcessor;
-import org.gradle.api.internal.tasks.testing.retry.RetryTestExecuter;
+import org.gradle.api.internal.tasks.testing.retry.RetryTestResultProcessor;
 import org.gradle.api.internal.tasks.testing.worker.ForkedTestClasspath;
 import org.gradle.api.internal.tasks.testing.worker.ForkingTestDefinitionProcessor;
 import org.gradle.api.logging.Logger;
@@ -45,7 +47,6 @@ import org.gradle.internal.time.Clock;
 import org.gradle.internal.work.WorkerLeaseService;
 import org.gradle.process.internal.worker.WorkerProcessFactory;
 import org.gradle.util.internal.IncubationLogger;
-import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -68,8 +69,6 @@ public class DefaultTestExecuter implements TestExecuter<JvmTestExecutionSpec> {
     private final DefaultTestFilter testFilter;
     private final TestRetryTaskExtension retry;
     private TestDefinitionProcessor<TestDefinition> processor;
-    @Nullable
-    private RetryTestExecuter retryExecuter;
 
     public DefaultTestExecuter(
         WorkerProcessFactory workerFactory, ActorFactory actorFactory, ModuleRegistry moduleRegistry,
@@ -88,19 +87,41 @@ public class DefaultTestExecuter implements TestExecuter<JvmTestExecutionSpec> {
 
     @Override
     public void execute(final JvmTestExecutionSpec testExecutionSpec, TestResultProcessor testResultProcessor) {
-        if (retry.getMaxRetries().getOrElse(0) > 0) {
-            retryExecuter = new RetryTestExecuter(retry, this::executeRound);
-            retryExecuter.execute(testExecutionSpec, testResultProcessor);
-        } else {
+        int maxRetries = retry.getMaxRetries().getOrElse(0);
+        if (maxRetries <= 0) {
             executeRound(testExecutionSpec, testResultProcessor);
+            return;
         }
-    }
+        TestFramework testFramework = testExecutionSpec.getTestFramework();
+        if (!(testFramework instanceof JUnitPlatformTestFramework || testFramework instanceof JUnitTestFramework)) {
+            // TODO: Retry tests that run with TestNG
+            LOGGER.warn("Test retry requested for task {} with unsupported test framework {} - failing tests will not be retried", testExecutionSpec.getIdentityPath(), testFramework.getClass().getName());
+            executeRound(testExecutionSpec, testResultProcessor);
+            return;
+        }
 
-    /**
-     * Whether there were test failures, but all of them passed when retried.
-     */
-    public boolean isFailuresResolvedByRetry() {
-        return retryExecuter != null && retryExecuter.isFailuresResolvedByRetry();
+        // All rounds are reported as one test run. When the failed tests pass in a later round, the test run is reported as successful.
+        RetryTestResultProcessor retryProcessor = RetryTestResultProcessor.create(testResultProcessor, testExecutionSpec, retry);
+        boolean failuresResolved = false;
+        try {
+            JvmTestExecutionSpec roundSpec = testExecutionSpec;
+            int retryCount = 0;
+            while (true) {
+                executeRound(roundSpec, retryProcessor);
+                if (retryProcessor.lastRun()) {
+                    break;
+                }
+                roundSpec = testExecutionSpec.copyWithTestFramework(testFramework.copyWithFilters(retryProcessor.createRetryFilter()));
+                retryProcessor.reset(++retryCount == maxRetries);
+            }
+            failuresResolved = retryProcessor.isAllFailuresPassedOnRetry() && !retry.getFailOnPassedAfterRetry().getOrElse(false);
+        } finally {
+            retryProcessor.close(failuresResolved);
+        }
+        retryProcessor.assertFailedTestsWereRetried();
+        if (failuresResolved) {
+            LOGGER.warn("There were failing tests in {} that passed when they were retried.", testExecutionSpec.getIdentityPath());
+        }
     }
 
     private void executeRound(final JvmTestExecutionSpec testExecutionSpec, TestResultProcessor testResultProcessor) {

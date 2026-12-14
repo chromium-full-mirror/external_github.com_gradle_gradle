@@ -15,7 +15,7 @@
  */
 
 /**
- * Types shadowing the public types of the external {@code org.gradle.test-retry} plugin.
+ * Support for retrying failed tests.
  */
 @NullMarked
 package org.gradle.testretry;

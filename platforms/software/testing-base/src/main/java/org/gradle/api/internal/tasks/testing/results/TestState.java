@@ -65,6 +65,9 @@ public class TestState {
 
     public void completed(TestCompleteEvent event) {
         this.completeEvent = event;
+        if (event.isChildFailuresResolved()) {
+            failedChild = false;
+        }
         resultType = isFailed() ? TestResult.ResultType.FAILURE
                 : event.getResultType() != null ? event.getResultType() : TestResult.ResultType.SUCCESS;
 

@@ -194,8 +194,6 @@ public abstract class Test extends AbstractTestTask implements JavaForkOptions, 
 
     @Nullable
     private TestExecuter<JvmTestExecutionSpec> testExecuter;
-    @Nullable
-    private transient DefaultTestExecuter builtInTestExecuter;
 
     /**
      * Creates a new {@code Test}.
@@ -791,21 +789,15 @@ public abstract class Test extends AbstractTestTask implements JavaForkOptions, 
     @Override
     protected TestExecuter<JvmTestExecutionSpec> createTestExecuter() {
         if (testExecuter == null) {
-            builtInTestExecuter = new DefaultTestExecuter(getProcessBuilderFactory(), getActorFactory(), getModuleRegistry(),
+            return new DefaultTestExecuter(getProcessBuilderFactory(), getActorFactory(), getModuleRegistry(),
                 getServices().get(WorkerLeaseService.class),
                 getServices().get(StartParameter.class).getMaxWorkerCount(),
                 getServices().get(Clock.class),
                 (DefaultTestFilter) getFilter(),
                 getRetry());
-            return builtInTestExecuter;
         } else {
             return testExecuter;
         }
-    }
-
-    @Override
-    boolean failuresResolvedByRetry() {
-        return builtInTestExecuter != null && builtInTestExecuter.isFailuresResolvedByRetry();
     }
 
     /**

@@ -102,7 +102,7 @@ abstract class AbstractTestRetryIntegrationTest extends AbstractTestingMultiVers
         succeeds("test")
 
         then:
-        outputContains("There were failing tests")
+        outputContains("There were failing tests in :test that passed when they were retried.")
         attempts("FlakyTests.flaky") == 2
     }
 

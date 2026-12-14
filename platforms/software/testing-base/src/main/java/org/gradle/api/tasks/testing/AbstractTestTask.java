@@ -716,7 +716,7 @@ public abstract class AbstractTestTask extends ConventionTask implements Verific
         }
 
         if (testCountLogger.hadFailures()) {
-            if (getIgnoreFailures() || failuresResolvedByRetry()) {
+            if (getIgnoreFailures()) {
                 return;
             }
             throw new MarkedVerificationException("There were failing tests.");
@@ -735,13 +735,6 @@ public abstract class AbstractTestTask extends ConventionTask implements Verific
                 throw new GradleException(createNoMatchingTestErrorMessage());
             }
         }
-    }
-
-    /**
-     * Whether there were test failures, but all of them passed when retried, so the task should not fail.
-     */
-    boolean failuresResolvedByRetry() {
-        return false;
     }
 
     private boolean shouldFailOnNoMatchingTests() {

@@ -16,14 +16,17 @@
 
 package org.gradle.api.internal.tasks.testing.retry;
 
+import org.gradle.api.internal.tasks.testing.JvmTestExecutionSpec;
 import org.gradle.api.internal.tasks.testing.TestCompleteEvent;
 import org.gradle.api.internal.tasks.testing.TestDescriptorInternal;
 import org.gradle.api.internal.tasks.testing.TestResultProcessor;
 import org.gradle.api.internal.tasks.testing.TestStartEvent;
+import org.gradle.api.internal.tasks.testing.filter.DefaultTestFilter;
 import org.gradle.api.tasks.testing.TestFailure;
 import org.gradle.api.tasks.testing.TestMetadataEvent;
 import org.gradle.api.tasks.testing.TestOutputEvent;
 import org.gradle.api.tasks.testing.TestResult;
+import org.gradle.testretry.TestRetryTaskExtension;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
@@ -33,12 +36,18 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
- * Port of the external plugin's {@code RetryTestResultProcessor}, reduced to what JUnit / JUnit Platform need.
- * Skipped: TestNG and Spock specifics, synthetic "passed" events for lifecycle failures.
+ * Tracks the tests that failed across rounds of test execution, and reports all rounds as one test run.
+ *
+ * <p>Covers what JUnit and JUnit Platform need.
+ * Not covered: TestNG and Spock specifics, synthetic "passed" events for lifecycle failures.</p>
  */
-final class RetryTestResultProcessor implements TestResultProcessor {
+public final class RetryTestResultProcessor implements TestResultProcessor {
+
+    private static final Pattern PARAMETERIZED_SUFFIX_PATTERN = Pattern.compile("(?:\\([^)]*?\\))?(?:\\[[^]]*?])*$");
 
     static final Set<String> LIFECYCLE_FAILURE_TEST_NAMES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
         "classMethod", "executionError", "initializationError", "unnecessary Mockito stubbings"
@@ -51,7 +60,8 @@ final class RetryTestResultProcessor implements TestResultProcessor {
     private final boolean failOnSkippedAfterRetry;
 
     private boolean lastRetry;
-    private boolean hasRetryFilteredFailures;
+    private boolean retried;
+    private boolean hasNonRetryableFailures;
 
     private final Map<Object, TestDescriptorInternal> activeDescriptorsById = new HashMap<>();
     private final Map<Object, Object> parentIdByDescriptorId = new HashMap<>();
@@ -78,9 +88,28 @@ final class RetryTestResultProcessor implements TestResultProcessor {
         this.failOnSkippedAfterRetry = failOnSkippedAfterRetry;
     }
 
-    void close() {
+    public static RetryTestResultProcessor create(TestResultProcessor delegate, JvmTestExecutionSpec spec, TestRetryTaskExtension retry) {
+        ClassAnnotationInspector annotationInspector = new ClassAnnotationInspector(new TestClassReader(spec.getTestClassesDirs().getFiles(), spec.getClasspath()));
+        return new RetryTestResultProcessor(
+            delegate,
+            new RetryFilter(annotationInspector, retry.getFilter()),
+            new ClassRetryMatcher(annotationInspector, retry.getClassRetry()),
+            retry.getMaxFailures().getOrElse(0),
+            retry.getFailOnSkippedAfterRetry().getOrElse(true)
+        );
+    }
+
+    /**
+     * Completes the test run, after the last round.
+     *
+     * @param failuresResolved whether the failed tests are resolved, so that they do not fail the test run
+     */
+    public void close(boolean failuresResolved) {
         if (rootCompleteEvent != null && rootTestDescriptorId != null) {
-            delegate.completed(rootTestDescriptorId, rootCompleteEvent);
+            TestCompleteEvent completeEvent = failuresResolved
+                ? TestCompleteEvent.withChildFailuresResolved(rootCompleteEvent.getEndTime())
+                : rootCompleteEvent;
+            delegate.completed(rootTestDescriptorId, completeEvent);
             rootTestDescriptorId = null;
             rootCompleteEvent = null;
         }
@@ -112,13 +141,9 @@ final class RetryTestResultProcessor implements TestResultProcessor {
                 // failures that cannot be attributed to a class are not expected to be seen again
                 previousRoundFailedTests.remove("", name -> true);
             }
-            if (lastRun()) {
-                rootCompleteEvent = null;
-            } else {
-                // swallow, the root is completed after the last round
-                rootCompleteEvent = testCompleteEvent;
-                return;
-            }
+            // swallow, the root is completed after the last round
+            rootCompleteEvent = testCompleteEvent;
+            return;
         } else {
             TestDescriptorInternal descriptor = activeDescriptorsById.remove(testId);
             if (descriptor != null && descriptor.getClassName() != null) {
@@ -165,10 +190,13 @@ final class RetryTestResultProcessor implements TestResultProcessor {
                     if (filter.canRetry(className)) {
                         addRetry(descriptor);
                     } else {
-                        hasRetryFilteredFailures = true;
+                        hasNonRetryableFailures = true;
                     }
                 } else if (isLifecycleFailure(descriptor.getName())) {
                     addRetry(descriptor);
+                } else {
+                    // not a failure of a test, such as a failure of a test worker
+                    hasNonRetryableFailures = true;
                 }
             }
         }
@@ -208,33 +236,72 @@ final class RetryTestResultProcessor implements TestResultProcessor {
         return Optional.empty();
     }
 
-    boolean lastRun() {
+    /**
+     * Whether no further round should run.
+     */
+    public boolean lastRun() {
         return currentRoundFailedTests.isEmpty()
             || !previousRoundFailedTests.isEmpty()
             || lastRetry
             || (maxFailures > 0 && currentRoundFailedTests.size() >= maxFailures);
     }
 
-    TestNames getFailedTests() {
-        return currentRoundFailedTests;
+    /**
+     * Whether all tests that failed passed when they ran again.
+     */
+    public boolean isAllFailuresPassedOnRetry() {
+        return retried && currentRoundFailedTests.isEmpty() && previousRoundFailedTests.isEmpty() && !hasNonRetryableFailures;
     }
 
-    TestNames getNonRetriedTests() {
-        return previousRoundFailedTests;
+    /**
+     * Fails when tests that failed in the previous round did not run in the last round.
+     */
+    public void assertFailedTestsWereRetried() {
+        if (!previousRoundFailedTests.isEmpty()) {
+            throw new IllegalStateException("The following test methods could not be retried, which is unexpected:" +
+                previousRoundFailedTests.asMap().entrySet().stream()
+                    .flatMap(entry -> entry.getValue().stream().map(methodName -> "   " + entry.getKey() + "#" + methodName))
+                    .collect(Collectors.joining("\n", "\n", "\n")));
+        }
     }
 
-    boolean hasRetryFilteredFailures() {
-        return hasRetryFilteredFailures;
+    /**
+     * Creates the filter that selects the tests that failed in the current round.
+     */
+    public DefaultTestFilter createRetryFilter() {
+        DefaultTestFilter filter = new DefaultTestFilter();
+        for (Map.Entry<String, Set<String>> entry : currentRoundFailedTests.asMap().entrySet()) {
+            String className = entry.getKey();
+            Set<String> tests = entry.getValue();
+            if (tests.isEmpty()) {
+                filter.includeTestsMatching(className);
+            } else if (tests.stream().anyMatch(LIFECYCLE_FAILURE_TEST_NAMES::contains)) {
+                if (className.isEmpty()) {
+                    testClassesSeenInCurrentRound.forEach(filter::includeTestsMatching);
+                } else {
+                    filter.includeTestsMatching(className);
+                }
+            } else {
+                for (String name : tests) {
+                    // strips trailing "(params)" and "[index]" suffixes so parameterized and dynamic tests are selected by method
+                    filter.includeTest(className, PARAMETERIZED_SUFFIX_PATTERN.matcher(name).replaceAll(""));
+                    filter.includeTest(className, name);
+                }
+            }
+        }
+        return filter;
     }
 
-    Set<String> getTestClassesSeenInCurrentRound() {
-        return testClassesSeenInCurrentRound;
-    }
-
-    void reset(boolean lastRetry) {
+    /**
+     * Starts the next round.
+     *
+     * @param lastRetry whether no round follows the next one
+     */
+    public void reset(boolean lastRetry) {
         if (lastRun()) {
             throw new IllegalStateException("processor has completed");
         }
+        this.retried = true;
         this.lastRetry = lastRetry;
         this.testClassesSeenInCurrentRound.clear();
         this.previousRoundFailedTests = currentRoundFailedTests;
