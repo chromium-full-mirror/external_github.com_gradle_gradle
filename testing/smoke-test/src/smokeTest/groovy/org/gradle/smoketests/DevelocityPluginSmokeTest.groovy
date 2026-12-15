@@ -285,6 +285,69 @@ public class MyFlakyTest {
         version << SUPPORTED.grep { String version -> VersionNumber.parse(version) >= FIRST_VERSION_UNDER_DEVELOCITY_BRAND }
     }
 
+    def "plugin #version retries failed tests with its own test retry"() {
+        Assume.assumeTrue(
+            GradleContextualExecuter.notIsolatedProjects || VersionNumber.parse(version) >= FIRST_VERSION_SUPPORTING_ISOLATED_PROJECTS
+        )
+
+        when:
+        usePluginVersion version
+
+        buildFile << """
+            // Older plugin versions can only retry test classes whose class file version they can read
+            tasks.withType(JavaCompile).configureEach {
+                options.release = 17
+            }
+
+            tasks.named("test") {
+                develocity {
+                    testRetry {
+                        maxRetries = 2
+                    }
+                }
+            }
+        """
+
+        file("src/test/java/MyFlakyTest.java").java """
+            import org.junit.jupiter.api.Test;
+
+            import java.io.IOException;
+            import java.nio.file.Files;
+            import java.nio.file.Path;
+            import java.nio.file.Paths;
+            import java.nio.file.StandardOpenOption;
+
+            public class MyFlakyTest {
+
+                private static void recordAttempt(String name) throws IOException {
+                    Files.write(Paths.get("attempts-" + name + ".txt"), "x".getBytes(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                }
+
+                @Test
+                public void flakyTest() throws IOException {
+                    recordAttempt("flaky");
+                    Path attempts = Paths.get("attempts-flaky.txt");
+                    if (Files.size(attempts) < 2) {
+                        throw new RuntimeException("test goes boom!");
+                    }
+                }
+
+                @Test
+                public void successfulTest() throws IOException {
+                    recordAttempt("successful");
+                }
+            }
+        """
+
+        then:
+        scanRunner("test").build().task(":test").outcome == TaskOutcome.SUCCESS
+        file("attempts-flaky.txt").text == "xx"
+        file("attempts-successful.txt").text == "x"
+
+        where:
+        version << SUPPORTED.grep { String version -> VersionNumber.parse(version) >= FIRST_VERSION_UNDER_DEVELOCITY_BRAND }
+    }
+
     @Requires(value = TestExecutionPreconditions.NotConfigCached, reason = "Isolated projects implies config cache")
     def "can use plugin #version with isolated projects and test acceleration features"() {
         when:
@@ -444,7 +507,8 @@ public class MyFlakyTest {
 
         when:
         def result = scanRunner("--init-script", initScript)
-            .maybeExpectLegacyDeprecationWarningIf(supportsSafeMode(versionNumber), TestRetryPluginSmokeTest.PLUGIN_DEPRECATION)
+            // The expectation is optional and legacy expectations are compared literally, so the link to the current documentation is resolved here
+            .maybeExpectLegacyDeprecationWarningIf(supportsSafeMode(versionNumber), TestRetryPluginSmokeTest.PLUGIN_DEPRECATION.replace("/current/", "/${GradleVersion.current().version}/"))
             .maybeExpectLegacyDeprecationWarningIf(FIRST_VERSION_UNDER_DEVELOCITY_BRAND <= versionNumber,
                 "WARNING: The following functionality has been deprecated and will be removed in the next major release of the Develocity Gradle plugin:")
             .maybeExpectLegacyDeprecationWarningIf(FIRST_VERSION_UNDER_DEVELOCITY_BRAND <= versionNumber,
