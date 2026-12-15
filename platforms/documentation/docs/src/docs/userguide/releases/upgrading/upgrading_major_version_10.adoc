@@ -387,3 +387,25 @@ Custom start script templates that reference `exitEnvironmentVar` still work in 
 Gradle derives it from the application name, for example `MY_APP_EXIT_CONSOLE` for an application named `myApp`.
 The template variable will be deprecated in a future release.
 If your template uses it, write the environment variable name directly in the template instead.
+
+[[removal_of_find_all]]
+=== Removal of `DomainObjectCollection.findAll(Closure)`
+
+Gradle 10.0.0 removes the `findAll(Closure)` method from Gradle collections, such as `tasks` and `configurations`.
+The method was <<upgrading_version_9.adoc#findAll_removal,deprecated in Gradle 9.4.0>>.
+This removes `findAll(Closure)` from `DomainObjectCollection`, `DomainObjectSet`, `NamedDomainObjectSet`, and `NamedDomainObjectList`.
+
+Groovy build scripts that call `findAll` on a collection now use Groovy's own `Collection.findAll(Closure)`, which also realizes every element of the collection.
+Plugins compiled against an earlier Gradle version that call `findAll(Closure)` directly fail with a `NoSuchMethodError`.
+
+Use `DomainObjectCollection.matching(Spec)` instead.
+Unlike `findAll`, `matching` is lazy: it returns a live collection that filters elements only when the build needs them.
+
+[source,groovy]
+----
+// Removed:
+def checkTasks = tasks.findAll { it.name.startsWith("check") }
+
+// Use instead:
+def checkTasks = tasks.matching { it.name.startsWith("check") }
+----
