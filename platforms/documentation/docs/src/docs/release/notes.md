@@ -121,8 +121,8 @@ If you start using XDL today, be ready to update your build at each Gradle relea
 The Groovy DSL and the Kotlin DSL stay supported.
 If you used DCL, the Declarative Configuration Language, see [From DCL to XDL](https://declarative.gradle.org/resources/dcl-prototype/#from-dcl-to-xdl), because Gradle 10.0 removes DCL.
 
-To get started, see [declarative.gradle.org](https://declarative.gradle.org/).
 For feedback, join `#declarative-gradle` on the [Gradle community Slack](https://gradle.org/slack-invite), or [report a problem](https://declarative.gradle.org/resources/feedback/#issues).
+See [declarative.gradle.org](https://declarative.gradle.org/) to get started.
 
 ### Isolated Projects
 [Isolated Projects](userguide/isolated_projects.html) is an incubating performance feature that safely runs project configuration in parallel, significantly reducing configuration time in many scenarios, including IDE sync and CI builds.
