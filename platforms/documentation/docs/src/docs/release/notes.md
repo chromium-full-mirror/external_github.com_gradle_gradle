@@ -72,7 +72,7 @@ vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv -->
 A build script in Kotlin or Groovy is imperative code.
 In such a script, unless strong conventions are in place, it can be hard for you and your coding agent to follow where values come from.
 
-Gradle 9.10 introduces XDL, the eXtensible Data Language, as an experimental feature.
+Gradle 9.10 introduces [XDL](https://declarative.gradle.org/), the eXtensible Data Language, as an experimental feature.
 With XDL, plugin authors declare types in schemas, and build authors write only data in `settings.gradle.xdl` and `build.gradle.xdl` files.
 Gradle validates each file against the schemas of its plugins.
 
