@@ -360,7 +360,7 @@ To replace the `platforms` extension, migrate to the current component model, wh
 Retrying failed tests is now built into the link:{groovyDslPath}/org.gradle.api.tasks.testing.Test.html[`Test`] task and is configured with the same `retry { }` block that the `org.gradle.test-retry` plugin provided.
 The plugin no longer does anything other than making the built-in configuration available as the `retry` task extension, for build logic that looks the extension up.
 
-Applying the plugin is now deprecated, and it will stop working in Gradle 11.
+Applying the plugin is now deprecated. This will become an error in Gradle 11.
 
 To fix this, remove the plugin and keep the `retry { }` configuration of your `Test` tasks:
 

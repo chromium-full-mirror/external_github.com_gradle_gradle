@@ -27,7 +27,7 @@ import spock.lang.Issue
 class TestRetryPluginSmokeTest extends AbstractSmokeTest {
 
     static final String PLUGIN_DEPRECATION = "Applying the 'org.gradle.test-retry' plugin has been deprecated. " +
-        "This is scheduled to be removed in Gradle 11. " +
+        "This will fail with an error in Gradle 11. " +
         "Test retry is now built into Gradle. Remove the plugin and keep the 'retry { }' configuration of your Test tasks. " +
         "Consult the upgrading guide for further information: https://docs.gradle.org/current/userguide/upgrading_version_9.html#test_retry_plugin_deprecated"
     static final String PLUGIN_DEPRECATION_FOLLOWUP = "The plugin is superseded by the test retry built into Gradle, builds are expected to remove it"

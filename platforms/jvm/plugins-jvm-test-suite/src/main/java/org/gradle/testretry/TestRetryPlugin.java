@@ -38,7 +38,7 @@ public abstract class TestRetryPlugin implements Plugin<Project> {
     public void apply(Project project) {
         DeprecationLogger.deprecate("Applying the 'org.gradle.test-retry' plugin")
             .withAdvice("Test retry is now built into Gradle. Remove the plugin and keep the 'retry { }' configuration of your Test tasks.")
-            .willBeRemovedInGradle11()
+            .willBecomeAnErrorInGradle11()
             .withUpgradeGuideSection(9, "test_retry_plugin_deprecated")
             .nagUser();
 
