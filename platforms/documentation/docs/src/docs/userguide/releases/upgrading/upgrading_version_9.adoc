@@ -120,12 +120,13 @@ To fix it, follow the guidance for <<configuration_cache_requirements.adoc#confi
 [[finalize_value_on_read_isolated_parameters]]
 ==== Passing a property as a parameter now counts as reading it
 
-Gradle now honors <<lazy_configuration.adoc#unmodifiable_property,`finalizeValueOnRead()`>> and `disallowUnsafeRead()` when a property is passed as a parameter to a `ValueSource`, worker action, artifact transform or build service.
-This includes `providers.fileContents()`.
+Gradle now honors <<lazy_configuration.adoc#unmodifiable_property,`finalizeValueOnRead()`>> and link:{javadocPath}/org/gradle/api/provider/HasConfigurableValue.html#disallowUnsafeRead()[`disallowUnsafeRead()`] when it reads a property that is a parameter of a `ValueSource`, worker action, artifact transform or build service.
+This includes `providers.fileContents()`, which reads its file through a value source.
 Previously, obtaining the value didn't count as a read, so the property could still be changed afterwards and the value could differ from what was used.
 
 Changing such a property after its value has been obtained now fails with "The value for this property is final and cannot be changed any further."
 Configure the property before its value is obtained.
+For a property that uses `disallowUnsafeRead()`, obtaining its value before its project is configured now fails with "Cannot query the value of …".
 
 [[named_attribute_value_desugared_by_name]]
 ==== Attribute values are reported by name rather than `toString()`
