@@ -72,8 +72,25 @@ class DeclarativePluginsDistributionIntegrationTest extends AbstractIntegrationS
         def jar = new JarTestFixture(file('build/libs/demo-plugin.jar'))
         jar.assertContainsFile('META-INF/xdl/demo.xdls')
         jar.assertContainsFile('com/example/demo/Demo.class')
-        jar.assertContainsFile('xdl/generated/plugins/ComExampleDemoPlugin.class')
+        jar.assertContainsFile('com/example/demo/xdl/DemoPlugin.class')
         jar.assertContainsFile('META-INF/gradle-plugins/com.example.demo.properties')
+    }
+
+    def "the distribution's built-in carrier class and its plugin descriptor name the same generated FQN"() {
+        // The carrier class (from CarrierNaming, via codegen) and the descriptor's implementation-class (from the
+        // build-logic GenerateXdlCarrierManifests, a separate copy of the naming rule) are derived independently and
+        // cannot share code. This pins the exact FQN end-to-end so the two copies cannot drift unnoticed.
+        given: 'the built-in plugin-development jar shipped in the distribution under lib/plugins'
+        def carrierJar = distribution.gradleHomeDir.file('lib/plugins').listFiles().toList()
+            .findAll { it.name.endsWith('.jar') && it.name.contains('plugin-development') }
+            .collect { new JarTestFixture(it, 'UTF-8', null, false) }
+            .find { it.countFiles('META-INF/gradle-plugins/declarative-plugins.properties') > 0 }
+
+        expect:
+        carrierJar != null
+        carrierJar.assertContainsFile('org/gradle/xdl/ecosystem/plugindev/DeclarativePluginsPlugin.class')
+        carrierJar.content('META-INF/gradle-plugins/declarative-plugins.properties')
+            .contains('implementation-class=org.gradle.xdl.ecosystem.plugindev.DeclarativePluginsPlugin')
     }
 
     def "declared repositories and dependencies map onto the real java-library configurations"() {

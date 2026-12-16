@@ -17,6 +17,7 @@
 package gradlebuild.xdl
 
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
 
 /**
  * Configures the manifests for a built-in XDL ecosystem plugin module.
@@ -39,4 +40,14 @@ interface XdlBuiltinEcosystemExtension {
      * they arrive through the published metadata.
      */
     val schemaModules: ListProperty<String>
+
+    /**
+     * The `org.gradle` package every carrier of this module goes in, so a built-in carrier lands in
+     * its ecosystem's namespace rather than a derived third-party package. Set it to the package of
+     * the ecosystem's reactions (e.g. `org.gradle.xdl.ecosystem.plugindev`). The carrier's simple
+     * name is still derived from the plugin id (`CarrierNaming`), so `declarative-plugins` gives
+     * `DeclarativePluginsPlugin`. The same value feeds the generator and the manifest, so the two
+     * cannot disagree. See `platforms/dsl/docs/xdl/carrier-packages.md`.
+     */
+    val carrierPackage: Property<String>
 }

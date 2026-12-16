@@ -15,6 +15,7 @@
  */
 
 import gradlebuild.xdl.GenerateXdlCarrierManifests
+import gradlebuild.xdl.GenerateXdlSources
 import gradlebuild.xdl.XdlBuiltinEcosystemExtension
 import gradlebuild.xdl.excludeGeneratedXdlSourcesFromChecks
 import gradlebuild.xdl.publishGeneratedXdlSources
@@ -56,6 +57,19 @@ val xdlBuiltinEcosystem = extensions.create<XdlBuiltinEcosystemExtension>("xdlBu
 // Every carrier is named `<lib>-plugin` after its published schema library — the artifactId the
 // manifest must name (the carrier itself is distribution-only, not published).
 xdlBuiltinEcosystem.schemaModules.convention(listOf("gradle-${project.name.removeSuffix("-plugin")}"))
+// A valid-but-generic default under org.gradle; a module sets its ecosystem's own package (e.g.
+// org.gradle.xdl.ecosystem.plugindev). The segment drops the `xdl-`/`-plugin` affixes and the hyphens
+// so the fallback is always a legal package.
+xdlBuiltinEcosystem.carrierPackage.convention(
+    "org.gradle.xdl.ecosystem." + project.name.removePrefix("xdl-").removeSuffix("-plugin").replace("-", "")
+)
+
+// The generator writes the carrier `.java` in this package; the manifest binds the descriptor to the
+// same package. Both read the one property, so they cannot disagree. The `xdlCodegen` task is
+// registered by the applied `gradlebuild.xdl-codegen`.
+tasks.named<GenerateXdlSources>("xdlCodegen") {
+    carrierPackage = xdlBuiltinEcosystem.carrierPackage
+}
 
 val generatedDir = layout.buildDirectory.dir("generated/xdl-carrier-manifests")
 
@@ -64,6 +78,7 @@ val writeXdlCarrierManifests = tasks.register<GenerateXdlCarrierManifests>("writ
     group = "build"
     carrierFiles.from(project.fileTree("src/main/xdl") { include("*.xdl") })
     schemaModules = xdlBuiltinEcosystem.schemaModules
+    carrierPackage = xdlBuiltinEcosystem.carrierPackage
     outputDir = generatedDir
     companionModulesFile = layout.buildDirectory.file("generated/xdl-distribution-companion-modules/distribution-companion-modules.properties")
 }

@@ -70,8 +70,6 @@ object CodegenFiles {
      *
      * @throws RuntimeException when a schema or a plugin descriptor has an error, with the message of its
      *   [CodegenException] and that exception as its cause.
-     * @throws IllegalStateException when two plugin descriptors under [schemasDir] have ids that map to one carrier
-     *   class.
      * @throws java.io.IOException when a file cannot be read or written, such as a file of [importedSchemaRoots] or of
      *   [dependencyClasspath] that is not a readable jar.
      */
@@ -82,6 +80,22 @@ object CodegenFiles {
         importedSchemaRoots: List<File>,
         dependencyClasspath: List<File>,
         outputDir: File,
+    ): Result = generate(schemasDir, importedSchemasDir, importedSchemaRoots, dependencyClasspath, outputDir, null)
+
+    /**
+     * As [generate], with a [carrierPackage] override. When non-null (a built-in ecosystem), every carrier this run
+     * writes goes in that package, named after the whole plugin id. When null (a third-party plugin), the carrier
+     * package is derived from the id ([xdl.gradleplugin.internal.CarrierNaming]). Gradle's build logic calls this
+     * overload reflectively; see `GenerateXdlSources`.
+     */
+    @JvmStatic
+    fun generate(
+        schemasDir: File,
+        importedSchemasDir: File?,
+        importedSchemaRoots: List<File>,
+        dependencyClasspath: List<File>,
+        outputDir: File,
+        carrierPackage: String?,
     ): Result {
         val schemas = readSchemasFrom(schemasDir)
         val configs = readConfigsFrom(schemasDir)
@@ -100,7 +114,7 @@ object CodegenFiles {
         val dependencyDescriptorDocs = ClasspathSchemaLoader.descriptorDocsFromJars(dependencyClasspath)
 
         val output = try {
-            Codegen.generate(schemas, importedSchemas, configs, classpathPluginIds, dependencyDescriptorDocs)
+            Codegen.generate(schemas, importedSchemas, configs, classpathPluginIds, dependencyDescriptorDocs, carrierPackage)
         } catch (e: CodegenException) {
             // The message of a `CodegenException` starts with the location of its error.
             throw RuntimeException(e.message, e)

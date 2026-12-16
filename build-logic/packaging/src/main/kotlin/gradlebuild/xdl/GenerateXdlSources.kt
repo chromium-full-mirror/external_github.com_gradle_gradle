@@ -20,9 +20,12 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.logging.Logging
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Classpath
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -73,6 +76,15 @@ abstract class GenerateXdlSources : DefaultTask() {
     @get:Classpath
     abstract val generatorClasspath: ConfigurableFileCollection
 
+    /**
+     * The package every carrier of this module goes in, named after the whole plugin id. A built-in ecosystem sets it
+     * so its carriers land under `org.gradle`; unset, the generator derives the package from the plugin id, as it does
+     * for a third-party plugin.
+     */
+    @get:Input
+    @get:Optional
+    abstract val carrierPackage: Property<String>
+
     /** Receives `java/` and `resources/`; both are replaced on each run that finds something to generate. */
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -86,6 +98,7 @@ abstract class GenerateXdlSources : DefaultTask() {
             .submit(GenerateXdlSourcesWorkAction::class.java) {
                 schemasDir.set(this@GenerateXdlSources.schemasDir)
                 dependencyClasspath.from(this@GenerateXdlSources.dependencyClasspath)
+                carrierPackage.set(this@GenerateXdlSources.carrierPackage)
                 outputDir.set(this@GenerateXdlSources.outputDir)
             }
     }
@@ -97,16 +110,18 @@ abstract class GenerateXdlSources : DefaultTask() {
  *
  * The entry point's parameters, and the two getters of its result, are JDK types, so the call needs
  * no XDL class at compile time: `generate(schemasDir, importedSchemasDir, importedSchemaRoots,
- * dependencyClasspath, outputDir)` returns a result whose `getWarnings()` and `getSummary()` this
- * action logs, as the plugin's task does. The runtime classpath is passed both as the imported
- * schema roots (jars the entry point extracts) and as the dependency classpath; the modules use no
- * `importedSchemasDir`.
+ * dependencyClasspath, outputDir, carrierPackage)` returns a result whose `getWarnings()` and
+ * `getSummary()` this action logs, as the plugin's task does. The runtime classpath is passed both as
+ * the imported schema roots (jars the entry point extracts) and as the dependency classpath; the
+ * modules use no `importedSchemasDir`. The `carrierPackage` is the override of [GenerateXdlSources];
+ * null there (no built-in ecosystem) means the generator derives it from each plugin id.
  */
 abstract class GenerateXdlSourcesWorkAction : WorkAction<GenerateXdlSourcesWorkAction.Parameters> {
 
     interface Parameters : WorkParameters {
         val schemasDir: DirectoryProperty
         val dependencyClasspath: ConfigurableFileCollection
+        val carrierPackage: Property<String>
         val outputDir: DirectoryProperty
     }
 
@@ -119,6 +134,7 @@ abstract class GenerateXdlSourcesWorkAction : WorkAction<GenerateXdlSourcesWorkA
             List::class.java,
             List::class.java,
             File::class.java,
+            String::class.java,
         )
         val classpath = parameters.dependencyClasspath.files.toList()
         val result = try {
@@ -129,6 +145,7 @@ abstract class GenerateXdlSourcesWorkAction : WorkAction<GenerateXdlSourcesWorkA
                 classpath,
                 classpath,
                 parameters.outputDir.get().asFile,
+                parameters.carrierPackage.orNull,
             )
         } catch (e: InvocationTargetException) {
             // The generator's own failure, whose message starts with the location of the error.

@@ -23,6 +23,7 @@ import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.OutputDirectory
@@ -58,7 +59,9 @@ import java.util.Properties
  * (`xdl.gradleplugin.internal.PluginRegistrationReader` / `CarrierNaming`): the `implementationClass`
  * symbol declared in the `plugin { }` block if present, else the deterministically-named generated
  * carrier. The two must stay identical so the `java-gradle-plugin` path (external authors) and this
- * distribution path can never disagree on a carrier's entry point.
+ * distribution path can never disagree on a carrier's entry point. For a built-in ecosystem the
+ * carrier goes in [carrierPackage], the same package `GenerateXdlSources` passes to the generator,
+ * and its simple name follows `CarrierNaming`'s built-in rule (the whole id, PascalCased, `+ Plugin`).
  */
 @DisableCachingByDefault(because = "Not worth caching")
 abstract class GenerateXdlCarrierManifests : DefaultTask() {
@@ -69,6 +72,10 @@ abstract class GenerateXdlCarrierManifests : DefaultTask() {
 
     @get:Input
     abstract val schemaModules: ListProperty<String>
+
+    /** The package every carrier of this module goes in; its simple name is derived from the plugin id. */
+    @get:Input
+    abstract val carrierPackage: Property<String>
 
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
@@ -84,6 +91,7 @@ abstract class GenerateXdlCarrierManifests : DefaultTask() {
         descriptorsDir.mkdirs()
 
         val companionModules = schemaModules.get().joinToString(",") { "org.gradle:$it" }
+        val carrierPackage = carrierPackage.get()
         val carriers = carrierFiles.files
             .filter { it.name.endsWith(".xdl") }
             .map { it to it.readText() }
@@ -92,7 +100,7 @@ abstract class GenerateXdlCarrierManifests : DefaultTask() {
         carriers.forEach { (carrier, text) ->
             val pluginId = carrier.name.removeSuffix(".xdl")
 
-            val implementationClass = IMPLEMENTATION_CLASS.find(text)?.groupValues?.get(1) ?: carrierFqn(pluginId)
+            val implementationClass = IMPLEMENTATION_CLASS.find(text)?.groupValues?.get(1) ?: carrierFqn(carrierPackage, pluginId)
             val descriptor = Properties().apply {
                 setProperty("implementation-class", implementationClass)
             }
@@ -115,14 +123,15 @@ abstract class GenerateXdlCarrierManifests : DefaultTask() {
         val IMPLEMENTATION_CLASS = Regex("""(?m)^\s*implementationClass\s+:\s*([\w.]+)""")
 
         /**
-         * The generated carrier FQN for a plugin id, mirroring `xdl.gradleplugin.internal.CarrierNaming`:
-         * the id PascalCased over `.`/`-`/`_` separators + `Plugin`, in package `xdl.generated.plugins`.
+         * The generated carrier FQN for a plugin id, mirroring the built-in rule of
+         * `xdl.gradleplugin.internal.CarrierNaming`: the id PascalCased over `.`/`-`/`_` separators + `Plugin`, in
+         * [carrierPackage]. The two must stay in step (build-logic cannot depend on `:xdl-plugins`).
          */
-        fun carrierFqn(pluginId: String): String {
+        fun carrierFqn(carrierPackage: String, pluginId: String): String {
             val simpleName = pluginId.split('.', '-', '_')
                 .filter { it.isNotEmpty() }
                 .joinToString("") { segment -> segment.replaceFirstChar { it.uppercaseChar() } } + "Plugin"
-            return "xdl.generated.plugins.$simpleName"
+            return "$carrierPackage.$simpleName"
         }
     }
 }
