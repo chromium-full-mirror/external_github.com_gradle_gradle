@@ -140,8 +140,7 @@ Feature: Retry feature
         attempts("flaky") == 2
     }
 
-    @NotYetImplemented
-    def "retries scenarios independently from each other when run by TestNG"() {
+    def "retries all scenarios when run by TestNG"() {
         given:
         buildFile << """
             dependencies {
@@ -169,8 +168,8 @@ Feature: Retry feature
         when:
         succeeds("test")
 
-        then:
-        attempts("passing") == 1
+        then: "the scenarios are invocations of one parameterized test method, which cannot be selected on their own"
+        attempts("passing") == 2
         attempts("flaky") == 2
     }
 }

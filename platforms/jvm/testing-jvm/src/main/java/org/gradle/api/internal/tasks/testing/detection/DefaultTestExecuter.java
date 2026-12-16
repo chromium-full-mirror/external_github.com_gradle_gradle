@@ -26,8 +26,6 @@ import org.gradle.api.internal.tasks.testing.TestFramework;
 import org.gradle.api.internal.tasks.testing.TestResultProcessor;
 import org.gradle.api.internal.tasks.testing.WorkerTestDefinitionProcessorFactory;
 import org.gradle.api.internal.tasks.testing.filter.DefaultTestFilter;
-import org.gradle.api.internal.tasks.testing.junit.JUnitTestFramework;
-import org.gradle.api.internal.tasks.testing.junitplatform.JUnitPlatformTestFramework;
 import org.gradle.api.internal.tasks.testing.processors.MaxNParallelTestDefinitionProcessor;
 import org.gradle.api.internal.tasks.testing.processors.PatternMatchTestDefinitionProcessor;
 import org.gradle.api.internal.tasks.testing.processors.RestartEveryNTestDefinitionProcessor;
@@ -97,12 +95,6 @@ public class DefaultTestExecuter implements TestExecuter<JvmTestExecutionSpec> {
             return;
         }
         TestFramework testFramework = testExecutionSpec.getTestFramework();
-        if (!(testFramework instanceof JUnitPlatformTestFramework || testFramework instanceof JUnitTestFramework)) {
-            // TODO: Retry tests that run with TestNG
-            LOGGER.warn("Test retry requested for task {} with unsupported test framework {} - failing tests will not be retried", testExecutionSpec.getIdentityPath(), testFramework.getClass().getName());
-            executeRound(testExecutionSpec, testResultProcessor, null, Collections.emptyMap());
-            return;
-        }
 
         // All rounds are reported as one test run. When the failed tests pass in a later round, the test run is reported as successful.
         RetryTestResultProcessor retryProcessor = new RetryTestResultProcessor(

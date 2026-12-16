@@ -39,7 +39,7 @@ import org.gradle.api.internal.tasks.testing.TestFailureSerializationException;
 import org.gradle.api.tasks.testing.TestMetadataEvent;
 import org.gradle.api.internal.tasks.testing.TestStartEvent;
 import org.gradle.api.internal.tasks.testing.retry.TestClassRetryEvent;
-import org.gradle.api.internal.tasks.testing.retry.TestRetrySelectorEvent;
+import org.gradle.api.internal.tasks.testing.retry.TestRetrySelector;
 import org.gradle.api.internal.tasks.testing.source.DefaultClassSource;
 import org.gradle.api.internal.tasks.testing.source.DefaultClasspathResourceSource;
 import org.gradle.api.internal.tasks.testing.source.DefaultDirectorySource;
@@ -77,8 +77,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @NullMarked
 public class TestEventSerializer {
@@ -193,7 +195,6 @@ public class TestEventSerializer {
         private static final int MAP_TYPE = 0;
         private static final int FILE_ATTACHMENT_TYPE = 1;
         private static final int CLASS_RETRY_TYPE = 2;
-        private static final int RETRY_SELECTOR_TYPE = 3;
 
         @Override
         public TestMetadataEvent read(Decoder decoder) throws Exception {
@@ -207,8 +208,6 @@ public class TestEventSerializer {
                     return new DefaultTestFileAttachmentDataEvent(logTime, pathSerializer.read(decoder), decoder.readNullableString());
                 case CLASS_RETRY_TYPE:
                     return new TestClassRetryEvent(logTime, decoder.readString(), decoder.readBoolean(), decoder.readBoolean());
-                case RETRY_SELECTOR_TYPE:
-                    return new TestRetrySelectorEvent(logTime, decoder.readString(), decoder.readString());
             }
             throw new IllegalStateException("Unknown type of test metadata: " + type);
         }
@@ -230,11 +229,6 @@ public class TestEventSerializer {
                 encoder.writeString(classRetry.getClassName());
                 encoder.writeBoolean(classRetry.isRetryable());
                 encoder.writeBoolean(classRetry.isRetriedAsWhole());
-            } else if (value instanceof TestRetrySelectorEvent) {
-                TestRetrySelectorEvent selector = (TestRetrySelectorEvent) value;
-                encoder.writeInt(RETRY_SELECTOR_TYPE);
-                encoder.writeString(selector.getSelectorClassName());
-                encoder.writeString(selector.getUniqueId());
             }
         }
     }
@@ -284,6 +278,11 @@ public class TestEventSerializer {
     }
 
     private static class DefaultTestFailureSerializer implements Serializer<TestFailure> {
+        private static final int NO_RETRY_SELECTOR = 0;
+        private static final int UNIQUE_ID_RETRY_SELECTOR = 1;
+        private static final int WHOLE_CLASS_RETRY_SELECTOR = 2;
+        private static final int METHODS_RETRY_SELECTOR = 3;
+
         private final Serializer<Throwable> throwableSerializer;
 
         public DefaultTestFailureSerializer(Serializer<Throwable> throwableSerializer) {
@@ -362,7 +361,46 @@ public class TestEventSerializer {
                 details = new DefaultTestFailureDetails(message, className, stacktrace);
             }
 
-            return new DefaultTestFailure(rawFailure, details, causes);
+            return new DefaultTestFailure(rawFailure, details, causes, readRetrySelector(decoder));
+        }
+
+        @Nullable
+        private static TestRetrySelector readRetrySelector(Decoder decoder) throws Exception {
+            switch (decoder.readSmallInt()) {
+                case NO_RETRY_SELECTOR:
+                    return null;
+                case UNIQUE_ID_RETRY_SELECTOR:
+                    return TestRetrySelector.uniqueId(decoder.readString(), decoder.readString());
+                case WHOLE_CLASS_RETRY_SELECTOR:
+                    return TestRetrySelector.wholeClass();
+                default:
+                    String methodName = decoder.readString();
+                    int relatedCount = decoder.readSmallInt();
+                    Set<String> relatedMethodNames = new LinkedHashSet<>();
+                    for (int i = 0; i < relatedCount; i++) {
+                        relatedMethodNames.add(decoder.readString());
+                    }
+                    return TestRetrySelector.methods(methodName, relatedMethodNames);
+            }
+        }
+
+        private static void writeRetrySelector(Encoder encoder, @Nullable TestRetrySelector selector) throws Exception {
+            if (selector == null) {
+                encoder.writeSmallInt(NO_RETRY_SELECTOR);
+            } else if (selector.isUniqueId()) {
+                encoder.writeSmallInt(UNIQUE_ID_RETRY_SELECTOR);
+                encoder.writeString(selector.getSelectorClassName());
+                encoder.writeString(selector.getUniqueId());
+            } else if (selector.isWholeClass()) {
+                encoder.writeSmallInt(WHOLE_CLASS_RETRY_SELECTOR);
+            } else {
+                encoder.writeSmallInt(METHODS_RETRY_SELECTOR);
+                encoder.writeString(selector.getMethodName());
+                encoder.writeSmallInt(selector.getRelatedMethodNames().size());
+                for (String relatedMethodName : selector.getRelatedMethodNames()) {
+                    encoder.writeString(relatedMethodName);
+                }
+            }
         }
 
         /**
@@ -427,6 +465,8 @@ public class TestEventSerializer {
 
             // framework failure
             encoder.writeBoolean(details.isFrameworkFailure());
+
+            writeRetrySelector(encoder, value instanceof DefaultTestFailure ? ((DefaultTestFailure) value).getRetrySelector() : null);
         }
 
         /**

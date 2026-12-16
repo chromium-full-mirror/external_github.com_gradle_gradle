@@ -17,6 +17,7 @@
 package org.gradle.api.internal.tasks.testing;
 
 import org.gradle.api.GradleException;
+import org.gradle.api.internal.tasks.testing.retry.TestRetrySelector;
 import org.gradle.api.tasks.testing.TestFailure;
 import org.gradle.api.tasks.testing.TestFailureDetails;
 import org.gradle.internal.serialize.PlaceholderExceptionSupport;
@@ -34,10 +35,36 @@ public class DefaultTestFailure extends TestFailure {
 
     private final List<TestFailure> causes;
 
+    @Nullable
+    private final TestRetrySelector retrySelector;
+
     public DefaultTestFailure(Throwable rawFailure, TestFailureDetails details, List<TestFailure> causes) {
+        this(rawFailure, details, causes, null);
+    }
+
+    public DefaultTestFailure(Throwable rawFailure, TestFailureDetails details, List<TestFailure> causes, @Nullable TestRetrySelector retrySelector) {
         this.rawFailure = rawFailure;
         this.details = details;
         this.causes = causes;
+        this.retrySelector = retrySelector;
+    }
+
+    /**
+     * How the failed test is selected when it is retried, or {@code null} when it is selected by its name.
+     */
+    @Nullable
+    public TestRetrySelector getRetrySelector() {
+        return retrySelector;
+    }
+
+    /**
+     * Attaches the way the failed test is selected when it is retried.
+     */
+    public static TestFailure withRetrySelector(TestFailure failure, @Nullable TestRetrySelector retrySelector) {
+        if (retrySelector == null) {
+            return failure;
+        }
+        return new DefaultTestFailure(failure.getRawFailure(), failure.getDetails(), failure.getCauses(), retrySelector);
     }
 
     @Override

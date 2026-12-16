@@ -24,6 +24,7 @@ import org.gradle.api.internal.tasks.testing.TestCompleteEvent;
 import org.gradle.api.internal.tasks.testing.TestDescriptorInternal;
 import org.gradle.api.internal.tasks.testing.TestResultProcessor;
 import org.gradle.api.internal.tasks.testing.TestStartEvent;
+import org.gradle.api.internal.tasks.testing.retry.TestRetrySelector;
 import org.gradle.api.tasks.testing.TestFailure;
 import org.gradle.api.tasks.testing.TestResult;
 import org.gradle.internal.id.IdGenerator;
@@ -38,8 +39,11 @@ import org.testng.ITestNGMethod;
 import org.testng.ITestResult;
 import org.testng.xml.XmlTest;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -265,7 +269,7 @@ public class TestNGTestResultProcessorAdapter implements ISuiteListener, ITestLi
         }
         if (resultType == TestResult.ResultType.FAILURE) {
             Throwable rawFailure = iTestResult.getThrowable();
-            reportTestFailure(testId, rawFailure);
+            reportTestFailure(testId, rawFailure, retrySelectorFor(iTestResult.getMethod()));
         } else if (resultType == TestResult.ResultType.SKIPPED && iTestResult.getThrowable()!=null) {
             Throwable rawFailure = iTestResult.getThrowable();
             resultProcessor.failure(testId, DefaultTestFailure.fromTestAssumptionFailure(rawFailure));
@@ -273,17 +277,78 @@ public class TestNGTestResultProcessorAdapter implements ISuiteListener, ITestLi
         resultProcessor.completed(testId, new TestCompleteEvent(iTestResult.getEndMillis(), resultType));
     }
 
-    private void reportTestFailure(Object testId, Throwable rawFailure) {
+    private void reportTestFailure(Object testId, Throwable rawFailure, TestRetrySelector retrySelector) {
         // TestNG only uses java.lang.AssertionError to represent assertion failures
         if (rawFailure instanceof AssertionError) {
-            resultProcessor.failure(testId, DefaultTestFailure.fromTestAssertionFailure(rawFailure, null, null));
+            resultProcessor.failure(testId, DefaultTestFailure.withRetrySelector(DefaultTestFailure.fromTestAssertionFailure(rawFailure, null, null), retrySelector));
         } else {
             // This path runs for failures thrown from a TestNG @Test method body. The failure
             // is per-method, so it must not bypass the test-logging granularity filter — route
             // through fromTestMethodFailure to produce a plain (non-bypass-eligible) failure.
             // Configuration-method failures (@BeforeClass/@AfterClass/etc.) go through
             // onConfigurationFailure below and remain classified as framework failures.
-            resultProcessor.failure(testId, DefaultTestFailure.fromTestMethodFailure(rawFailure));
+            resultProcessor.failure(testId, DefaultTestFailure.withRetrySelector(DefaultTestFailure.fromTestMethodFailure(rawFailure), retrySelector));
+        }
+    }
+
+    /**
+     * When retried, a failed test method runs again together with the methods that it depends on and the methods that depend on it,
+     * since TestNG does not run a method without the methods it depends on, and skips the methods that depend on a failed method.
+     */
+    private static TestRetrySelector retrySelectorFor(ITestNGMethod failedMethod) {
+        String methodName = failedMethod.getMethodName();
+        Set<String> related = new LinkedHashSet<String>();
+        try {
+            ITestNGMethod[] classMethods = failedMethod.getTestClass().getTestMethods();
+            Map<String, Set<String>> dependsOn = new HashMap<String, Set<String>>();
+            Map<String, Set<String>> dependedOnBy = new HashMap<String, Set<String>>();
+            for (ITestNGMethod method : classMethods) {
+                String[] dependencies = method.getMethodsDependedUpon();
+                if (dependencies == null) {
+                    continue;
+                }
+                for (String dependency : dependencies) {
+                    // TestNG qualifies the name of the method with the name of its class
+                    String dependencyName = dependency.substring(dependency.lastIndexOf('.') + 1);
+                    addTo(dependsOn, method.getMethodName(), dependencyName);
+                    addTo(dependedOnBy, dependencyName, method.getMethodName());
+                }
+            }
+            collectReachable(methodName, dependsOn, related);
+            collectReachable(methodName, dependedOnBy, related);
+            related.remove(methodName);
+        } catch (RuntimeException e) {
+            // Retry the method on its own when its dependencies cannot be determined
+            related.clear();
+        }
+        return TestRetrySelector.methods(methodName, related);
+    }
+
+    private static void addTo(Map<String, Set<String>> map, String key, String value) {
+        Set<String> values = map.get(key);
+        if (values == null) {
+            values = new LinkedHashSet<String>();
+            map.put(key, values);
+        }
+        values.add(value);
+    }
+
+    private static void collectReachable(String start, Map<String, Set<String>> edges, Set<String> reachable) {
+        List<String> queue = new ArrayList<String>();
+        Set<String> visited = new HashSet<String>();
+        queue.add(start);
+        visited.add(start);
+        while (!queue.isEmpty()) {
+            Set<String> next = edges.get(queue.remove(queue.size() - 1));
+            if (next == null) {
+                continue;
+            }
+            for (String name : next) {
+                if (visited.add(name)) {
+                    reachable.add(name);
+                    queue.add(name);
+                }
+            }
         }
     }
 
@@ -311,7 +376,8 @@ public class TestNGTestResultProcessorAdapter implements ISuiteListener, ITestLi
         TestDescriptorInternal test = new DefaultTestMethodDescriptor(idGenerator.generateId(), testClass.getName(), testMethod.getMethodName());
         Object parentId = classInfo == null ? null : classInfo.id;
         resultProcessor.started(test, new TestStartEvent(testResult.getStartMillis(), parentId));
-        TestFailure testFailure = TestFailure.fromTestFrameworkFailure(testResult.getThrowable());
+        // When retried, the whole class runs again: its tests may not have run, or may have run in a state that the failed method left behind
+        TestFailure testFailure = DefaultTestFailure.withRetrySelector(TestFailure.fromTestFrameworkFailure(testResult.getThrowable()), TestRetrySelector.wholeClass());
         resultProcessor.failure(test.getId(), testFailure);
         resultProcessor.completed(test.getId(), new TestCompleteEvent(testResult.getEndMillis(), TestResult.ResultType.FAILURE));
     }

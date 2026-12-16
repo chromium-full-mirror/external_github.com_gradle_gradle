@@ -16,7 +16,6 @@
 
 package org.gradle.testing.testng
 
-import groovy.test.NotYetImplemented
 import org.gradle.testing.fixture.TestNGCoverage
 import spock.lang.Issue
 
@@ -31,7 +30,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         """
     }
 
-    @NotYetImplemented
     def "handles failure in @#lifecycle method"() {
         given:
         lifecycleTests(lifecycle, 2)
@@ -46,7 +44,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         lifecycle << LIFECYCLES
     }
 
-    @NotYetImplemented
     def "stops retrying when @#lifecycle method keeps failing"() {
         given:
         lifecycleTests(lifecycle, NEVER_PASSES)
@@ -63,7 +60,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         lifecycle << LIFECYCLES
     }
 
-    @NotYetImplemented
     def "retries all invocations of a parameterized test in a super class"() {
         given:
         parameterizedTestsInSuperClass()
@@ -76,7 +72,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         attempts("parameter-1") == 2
     }
 
-    @NotYetImplemented
     def "retries a failing test inherited from a super class"() {
         given:
         inheritedTests()
@@ -89,7 +84,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         attempts("inherited") == 1
     }
 
-    @NotYetImplemented
     def "retries the tests that a failing test depends on"() {
         given:
         dependentTests()
@@ -104,7 +98,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         attempts("grandChildTest") == 1
     }
 
-    @NotYetImplemented
     def "retries all invocations of a parameterized test"() {
         given:
         parameterizedTests()
@@ -117,7 +110,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         attempts("parameter-1") == 2
     }
 
-    @NotYetImplemented
     @Issue("https://github.com/gradle/test-retry-gradle-plugin/issues/66")
     def "retries parameterized tests whose parameters have a toString() that returns #description"() {
         given:
@@ -137,7 +129,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         "the object identity" | 'super.toString()'
     }
 
-    @NotYetImplemented
     def "test that is skipped after failure is considered to be still failing"() {
         given:
         skippedOnRetryTests()
@@ -150,7 +141,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         attempts("skippedOnRetry") == 2
     }
 
-    @NotYetImplemented
     def "retries the whole class when it matches the class retry criteria by name"() {
         given:
         buildFile << """
@@ -166,7 +156,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         attempts("b") == 2
     }
 
-    @NotYetImplemented
     def "retries the whole class when it matches the class retry criteria by annotation"() {
         given:
         buildFile << """
@@ -183,7 +172,6 @@ class TestNGTestRetryIntegrationTest extends AbstractTestNGTestRetryIntegrationT
         attempts("b") == 2
     }
 
-    @NotYetImplemented
     def "uses configured test listeners when retrying"() {
         given:
         buildFile << """

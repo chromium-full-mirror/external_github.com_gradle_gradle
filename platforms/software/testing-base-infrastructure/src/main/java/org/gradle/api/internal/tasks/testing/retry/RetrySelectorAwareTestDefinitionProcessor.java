@@ -24,8 +24,8 @@ import java.util.Set;
 public interface RetrySelectorAwareTestDefinitionProcessor {
 
     /**
-     * Makes this processor publish a {@link TestRetrySelectorEvent} for each failed test that it can select,
-     * and only run the given tests of the test classes that have such selectors.
+     * Makes this processor only run the given tests of the test classes that have such selectors.
+     * The identifiers are those of the {@link TestRetrySelector} that the processor attached to the failures of these tests.
      * Called before the processing starts.
      *
      * @param uniqueIdsBySelectorClassName the tests to run for a test class, empty when all tests of all processed classes run

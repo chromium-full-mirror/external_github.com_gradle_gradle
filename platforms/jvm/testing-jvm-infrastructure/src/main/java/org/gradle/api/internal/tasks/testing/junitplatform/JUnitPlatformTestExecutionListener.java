@@ -27,7 +27,7 @@ import org.gradle.api.internal.tasks.testing.DefaultTestSuiteDescriptor;
 import org.gradle.api.internal.tasks.testing.TestCompleteEvent;
 import org.gradle.api.internal.tasks.testing.TestDescriptorInternal;
 import org.gradle.api.internal.tasks.testing.TestResultProcessor;
-import org.gradle.api.internal.tasks.testing.retry.TestRetrySelectorEvent;
+import org.gradle.api.internal.tasks.testing.retry.TestRetrySelector;
 import org.gradle.api.internal.tasks.testing.TestStartEvent;
 import org.gradle.api.internal.tasks.testing.failure.DefaultThrowableToTestFailureMapper;
 import org.gradle.api.internal.tasks.testing.failure.TestFailureMapper;
@@ -163,13 +163,11 @@ public class JUnitPlatformTestExecutionListener implements TestExecutionListener
     private final Clock clock;
     private final IdGenerator<?> idGenerator;
     private final Collection<Path> testDefinitionDirs;
-    private final boolean publishRetrySelectors;
 
     @Nullable
     private volatile TestPlan currentTestPlan;
 
-    public JUnitPlatformTestExecutionListener(TestResultProcessor resultProcessor, Clock clock, IdGenerator<?> idGenerator, Collection<Path> testDefinitionDirs, boolean publishRetrySelectors) {
-        this.publishRetrySelectors = publishRetrySelectors;
+    public JUnitPlatformTestExecutionListener(TestResultProcessor resultProcessor, Clock clock, IdGenerator<?> idGenerator, Collection<Path> testDefinitionDirs) {
         this.resultProcessor = resultProcessor;
         this.clock = clock;
         this.idGenerator = idGenerator;
@@ -300,7 +298,6 @@ public class JUnitPlatformTestExecutionListener implements TestExecutionListener
             reportStartedUnlessAlreadyStarted(testIdentifier);
             Throwable failure = testExecutionResult.getThrowable().orElseGet(() -> new AssertionError("test failed but did not report an exception"));
             if (testIdentifier.isTest()) {
-                publishRetrySelector(testIdentifier);
                 reportTestFailure(testIdentifier, failure);
             } else {
                 // Container-level failure (e.g. @BeforeAll threw, class init blew up, no test method
@@ -325,22 +322,20 @@ public class JUnitPlatformTestExecutionListener implements TestExecutionListener
      * Only for the engines that are known to run exactly the selected test when a test is selected by its unique id.
      * The failed tests of the other engines are selected by their names.
      */
-    private void publishRetrySelector(TestIdentifier testIdentifier) {
-        if (!publishRetrySelectors) {
-            return;
-        }
+    @Nullable
+    private TestRetrySelector retrySelectorFor(TestIdentifier testIdentifier) {
         List<UniqueId.Segment> segments = getUniqueIdObject(testIdentifier).getSegments();
         if (segments.size() < 3 || !ENGINES_SELECTING_BY_UNIQUE_ID.contains(segments.get(0).getValue())) {
-            return;
+            return null;
         }
         // The segment after the engine is the top-level test class, which is what a test worker processes
         String selectorClassName = segments.get(1).getValue();
-        resultProcessor.published(getId(testIdentifier), new TestRetrySelectorEvent(Instant.ofEpochMilli(clock.getCurrentTime()), selectorClassName, testIdentifier.getUniqueId()));
+        return TestRetrySelector.uniqueId(selectorClassName, testIdentifier.getUniqueId());
     }
 
     private void reportTestFailure(TestIdentifier testIdentifier, Throwable failure) {
         TestFailure testFailure = FAILURE_MAPPER.createFailure(failure, testIdentifier.isTest());
-        resultProcessor.failure(getId(testIdentifier), testFailure);
+        resultProcessor.failure(getId(testIdentifier), DefaultTestFailure.withRetrySelector(testFailure, retrySelectorFor(testIdentifier)));
     }
 
     private void reportStartedUnlessAlreadyStarted(TestIdentifier testIdentifier) {
