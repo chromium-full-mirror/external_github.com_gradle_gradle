@@ -38,6 +38,8 @@ import org.gradle.api.internal.tasks.testing.TestCompleteEvent;
 import org.gradle.api.internal.tasks.testing.TestFailureSerializationException;
 import org.gradle.api.tasks.testing.TestMetadataEvent;
 import org.gradle.api.internal.tasks.testing.TestStartEvent;
+import org.gradle.api.internal.tasks.testing.retry.TestClassRetryEvent;
+import org.gradle.api.internal.tasks.testing.retry.TestRetrySelectorEvent;
 import org.gradle.api.internal.tasks.testing.source.DefaultClassSource;
 import org.gradle.api.internal.tasks.testing.source.DefaultClasspathResourceSource;
 import org.gradle.api.internal.tasks.testing.source.DefaultDirectorySource;
@@ -190,6 +192,8 @@ public class TestEventSerializer {
 
         private static final int MAP_TYPE = 0;
         private static final int FILE_ATTACHMENT_TYPE = 1;
+        private static final int CLASS_RETRY_TYPE = 2;
+        private static final int RETRY_SELECTOR_TYPE = 3;
 
         @Override
         public TestMetadataEvent read(Decoder decoder) throws Exception {
@@ -201,6 +205,10 @@ public class TestEventSerializer {
                     return new DefaultTestKeyValueDataEvent(logTime, keyValues);
                 case FILE_ATTACHMENT_TYPE:
                     return new DefaultTestFileAttachmentDataEvent(logTime, pathSerializer.read(decoder), decoder.readNullableString());
+                case CLASS_RETRY_TYPE:
+                    return new TestClassRetryEvent(logTime, decoder.readString(), decoder.readBoolean(), decoder.readBoolean());
+                case RETRY_SELECTOR_TYPE:
+                    return new TestRetrySelectorEvent(logTime, decoder.readString(), decoder.readString());
             }
             throw new IllegalStateException("Unknown type of test metadata: " + type);
         }
@@ -216,6 +224,17 @@ public class TestEventSerializer {
                 encoder.writeInt(FILE_ATTACHMENT_TYPE);
                 pathSerializer.write(encoder, ((DefaultTestFileAttachmentDataEvent) value).getPath());
                 encoder.writeNullableString(((DefaultTestFileAttachmentDataEvent) value).getMediaType());
+            } else if (value instanceof TestClassRetryEvent) {
+                TestClassRetryEvent classRetry = (TestClassRetryEvent) value;
+                encoder.writeInt(CLASS_RETRY_TYPE);
+                encoder.writeString(classRetry.getClassName());
+                encoder.writeBoolean(classRetry.isRetryable());
+                encoder.writeBoolean(classRetry.isRetriedAsWhole());
+            } else if (value instanceof TestRetrySelectorEvent) {
+                TestRetrySelectorEvent selector = (TestRetrySelectorEvent) value;
+                encoder.writeInt(RETRY_SELECTOR_TYPE);
+                encoder.writeString(selector.getSelectorClassName());
+                encoder.writeString(selector.getUniqueId());
             }
         }
     }

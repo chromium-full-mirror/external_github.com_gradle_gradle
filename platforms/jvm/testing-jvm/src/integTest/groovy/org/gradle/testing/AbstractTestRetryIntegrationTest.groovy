@@ -318,6 +318,60 @@ abstract class AbstractTestRetryIntegrationTest extends AbstractTestingMultiVers
         ]
     }
 
+    def "does not retry the whole class of an annotated class when the annotations for class retry are replaced"() {
+        given:
+        buildFile << """
+            dependencies {
+                testImplementation 'com.gradle:develocity-testing-annotations:2.0'
+            }
+            test.retry {
+                maxRetries = 1
+                classRetry {
+                    includeAnnotationClasses = ['acme.RetryAsClass']
+                }
+            }
+        """
+        annotation("RetryAsClass", false)
+        testClass("DevelocityAnnotatedTests", ["successTest": 1, "flaky": 2], null, "com.gradle.develocity.testing.annotations.ClassRetry")
+        testClass("CustomAnnotatedTests", ["successTest": 1, "flaky": 2], null, "RetryAsClass")
+
+        when:
+        succeeds("test")
+
+        then:
+        attempts("DevelocityAnnotatedTests.successTest") == 1
+        attempts("DevelocityAnnotatedTests.flaky") == 2
+        attempts("CustomAnnotatedTests.successTest") == 2
+        attempts("CustomAnnotatedTests.flaky") == 2
+    }
+
+    def "retries the whole class of an annotated class when an annotation for class retry is added"() {
+        given:
+        buildFile << """
+            dependencies {
+                testImplementation 'com.gradle:develocity-testing-annotations:2.0'
+            }
+            test.retry {
+                maxRetries = 1
+                classRetry {
+                    includeAnnotationClasses.add('acme.RetryAsClass')
+                }
+            }
+        """
+        annotation("RetryAsClass", false)
+        testClass("DevelocityAnnotatedTests", ["successTest": 1, "flaky": 2], null, "com.gradle.develocity.testing.annotations.ClassRetry")
+        testClass("CustomAnnotatedTests", ["successTest": 1, "flaky": 2], null, "RetryAsClass")
+
+        when:
+        succeeds("test")
+
+        then:
+        attempts("DevelocityAnnotatedTests.successTest") == 2
+        attempts("DevelocityAnnotatedTests.flaky") == 2
+        attempts("CustomAnnotatedTests.successTest") == 2
+        attempts("CustomAnnotatedTests.flaky") == 2
+    }
+
     def "test task is cacheable when retry is configured"() {
         given:
         buildFile << """

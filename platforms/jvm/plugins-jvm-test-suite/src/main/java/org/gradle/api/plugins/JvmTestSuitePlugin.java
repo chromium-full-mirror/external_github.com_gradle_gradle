@@ -59,6 +59,14 @@ public abstract class JvmTestSuitePlugin implements Plugin<Project> {
             test.getRetry().getMaxFailures().convention(0);
             test.getRetry().getFailOnPassedAfterRetry().convention(false);
             test.getRetry().getFailOnSkippedAfterRetry().convention(true);
+            // Added as values and not as a convention, so that adding a pattern keeps them
+            test.getRetry().getClassRetry().getIncludeAnnotationClasses().addAll(
+                // The features of a Spock specification with @Stepwise depend on each other
+                "spock.lang.Stepwise",
+                // Develocity testing annotations
+                "com.gradle.enterprise.testing.annotations.ClassRetry",
+                "com.gradle.develocity.testing.annotations.ClassRetry"
+            );
         });
 
         TestingExtension testing = project.getExtensions().getByType(TestingExtension.class);

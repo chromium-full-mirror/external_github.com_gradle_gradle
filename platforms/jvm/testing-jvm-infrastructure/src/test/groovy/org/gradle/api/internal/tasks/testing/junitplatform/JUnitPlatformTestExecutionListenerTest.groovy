@@ -74,7 +74,7 @@ class JUnitPlatformTestExecutionListenerTest extends Specification {
         testClock.currentTime == startTime
 
         when:
-        JUnitPlatformTestExecutionListener listener = new JUnitPlatformTestExecutionListener(mockResultProcessor, testClock, idGenerator, [workingDir.toPath()])
+        JUnitPlatformTestExecutionListener listener = new JUnitPlatformTestExecutionListener(mockResultProcessor, testClock, idGenerator, [workingDir.toPath()], false)
         listener.testPlanExecutionStarted(mockTestPlan)
         listener.executionStarted(testIdentifier)
         listener.reportingEntryPublished(testIdentifier, entry)
@@ -257,7 +257,7 @@ class JUnitPlatformTestExecutionListenerTest extends Specification {
                 child.parentId.map { byUniqueId[it] }
             }
         }
-        def listener = new JUnitPlatformTestExecutionListener(resultProcessor, FixedClock.createAt(100L), idGenerator, [])
+        def listener = new JUnitPlatformTestExecutionListener(resultProcessor, FixedClock.createAt(100L), idGenerator, [], false)
         listener.testPlanExecutionStarted(testPlan)
         return listener
     }

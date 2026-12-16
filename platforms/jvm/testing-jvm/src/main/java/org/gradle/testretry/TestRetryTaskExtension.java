@@ -232,8 +232,6 @@ public interface TestRetryTaskExtension {
          * It may contain '*' characters, which match zero or more of any character.
          * <p>
          * A class name only has to match one pattern to be included.
-         * <p>
-         * If no patterns are specified, all classes (that also meet other configured filters) will be included.
          *
          * @since 9.10.0
          */
@@ -250,7 +248,9 @@ public interface TestRetryTaskExtension {
          * <p>
          * Annotations present on super classes that are {@code @Inherited} are considered when inspecting subclasses.
          * <p>
-         * If no patterns are specified, all classes (that also meet other configured filters) will be included.
+         * In projects that apply a JVM plugin, this initially contains the annotations
+         * {@code spock.lang.Stepwise}, {@code com.gradle.develocity.testing.annotations.ClassRetry} and {@code com.gradle.enterprise.testing.annotations.ClassRetry}.
+         * Adding a pattern keeps them, setting the patterns replaces them.
          *
          * @since 9.10.0
          */

@@ -25,6 +25,7 @@ import org.gradle.api.internal.tasks.testing.TestResultProcessor;
 import org.gradle.api.internal.tasks.testing.filter.TestFilterSpec;
 import org.gradle.api.internal.tasks.testing.filter.TestSelectionMatcher;
 import org.gradle.api.internal.tasks.testing.junit.AbstractJUnitTestDefinitionProcessor;
+import org.gradle.api.internal.tasks.testing.retry.RetrySelectorAwareTestDefinitionProcessor;
 import org.gradle.api.internal.tasks.testing.junitplatform.filters.ClassMethodNameFilter;
 import org.gradle.api.internal.tasks.testing.junitplatform.filters.DelegatingByTypeFilter;
 import org.gradle.api.internal.tasks.testing.junitplatform.filters.FilePathFilter;
@@ -55,6 +56,7 @@ import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -71,7 +73,7 @@ import static org.junit.platform.launcher.TagFilter.includeTags;
  */
 @SuppressWarnings("unused")
 @NullMarked
-public final class JUnitPlatformTestDefinitionProcessor extends AbstractJUnitTestDefinitionProcessor<TestDefinition> {
+public final class JUnitPlatformTestDefinitionProcessor extends AbstractJUnitTestDefinitionProcessor<TestDefinition> implements RetrySelectorAwareTestDefinitionProcessor {
     private final JUnitPlatformSpec spec;
     private final IdGenerator<?> idGenerator;
     private final Clock clock;
@@ -83,11 +85,22 @@ public final class JUnitPlatformTestDefinitionProcessor extends AbstractJUnitTes
     @Nullable
     private ClassLoader junitClassLoader;
 
+    /**
+     * The tests to run for a test class when failed tests are retried, or {@code null} when failed tests are not retried.
+     */
+    @Nullable
+    private Map<String, Set<String>> retryUniqueIdsBySelectorClassName;
+
     public JUnitPlatformTestDefinitionProcessor(JUnitPlatformSpec spec, IdGenerator<?> idGenerator, ActorFactory actorFactory, Clock clock) {
         super(actorFactory);
         this.spec = spec;
         this.idGenerator = idGenerator;
         this.clock = clock;
+    }
+
+    @Override
+    public void useRetrySelectors(Map<String, Set<String>> uniqueIdsBySelectorClassName) {
+        this.retryUniqueIdsBySelectorClassName = uniqueIdsBySelectorClassName;
     }
 
     @Override
@@ -104,7 +117,7 @@ public final class JUnitPlatformTestDefinitionProcessor extends AbstractJUnitTes
         TestResultProcessor threadSafeResultProcessor = resultProcessorActor.getProxy(TestResultProcessor.class);
         launcherSession = BackwardsCompatibleLauncherSession.open();
         ClassLoader junitClassLoader = Thread.currentThread().getContextClassLoader();
-        testClassExecutor = new CollectThenExecuteTestDefinitionConsumer(threadSafeResultProcessor, launcherSession, junitClassLoader, spec, idGenerator, clock);
+        testClassExecutor = new CollectThenExecuteTestDefinitionConsumer(threadSafeResultProcessor, launcherSession, junitClassLoader, spec, idGenerator, clock, retryUniqueIdsBySelectorClassName);
         return testClassExecutor;
     }
 
@@ -128,9 +141,12 @@ public final class JUnitPlatformTestDefinitionProcessor extends AbstractJUnitTes
         private final IdGenerator<?> idGenerator;
         private final Clock clock;
         @Nullable
+        private final Map<String, Set<String>> retryUniqueIdsBySelectorClassName;
+        @Nullable
         private TestSelectionMatcher cachedMatcher;
 
-        CollectThenExecuteTestDefinitionConsumer(TestResultProcessor resultProcessor, BackwardsCompatibleLauncherSession launcherSession, ClassLoader junitClassLoader, JUnitPlatformSpec spec, IdGenerator<?> idGenerator, Clock clock) {
+        CollectThenExecuteTestDefinitionConsumer(TestResultProcessor resultProcessor, BackwardsCompatibleLauncherSession launcherSession, ClassLoader junitClassLoader, JUnitPlatformSpec spec, IdGenerator<?> idGenerator, Clock clock, @Nullable Map<String, Set<String>> retryUniqueIdsBySelectorClassName) {
+            this.retryUniqueIdsBySelectorClassName = retryUniqueIdsBySelectorClassName;
             this.resultProcessor = resultProcessor;
             this.launcherSession = launcherSession;
             this.junitClassLoader = junitClassLoader;
@@ -153,6 +169,14 @@ public final class JUnitPlatformTestDefinitionProcessor extends AbstractJUnitTes
         private void executeClass(ClassTestDefinition testDefinition) {
             Class<?> klass = loadClass(testDefinition.getTestClassName());
             if (isInnerClass(klass) || (supportsVintageTests() && isNestedClassInsideEnclosedRunner(klass))) {
+                return;
+            }
+            Set<String> retryUniqueIds = retryUniqueIdsBySelectorClassName == null ? null : retryUniqueIdsBySelectorClassName.get(klass.getName());
+            if (retryUniqueIds != null) {
+                // Only the failed tests of this class are retried
+                for (String uniqueId : retryUniqueIds) {
+                    selectors.add(DiscoverySelectors.selectUniqueId(uniqueId));
+                }
                 return;
             }
             if (isExcludedAndHasNoNestedClasses(klass)) {
@@ -193,7 +217,7 @@ public final class JUnitPlatformTestDefinitionProcessor extends AbstractJUnitTes
 
         private void processAllTestDefinitions() {
             LauncherDiscoveryRequest discoveryRequest = createLauncherDiscoveryRequest();
-            JUnitPlatformTestExecutionListener executionListener = new JUnitPlatformTestExecutionListener(resultProcessor, clock, idGenerator, testDefinitionDirs);
+            JUnitPlatformTestExecutionListener executionListener = new JUnitPlatformTestExecutionListener(resultProcessor, clock, idGenerator, testDefinitionDirs, retryUniqueIdsBySelectorClassName != null);
             Launcher launcher = Objects.requireNonNull(launcherSession).getLauncher();
             if (spec.isDryRun()) {
                 TestPlan testPlan = launcher.discover(discoveryRequest);

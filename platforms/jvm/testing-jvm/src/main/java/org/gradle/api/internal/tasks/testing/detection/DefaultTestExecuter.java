@@ -34,7 +34,9 @@ import org.gradle.api.internal.tasks.testing.processors.RestartEveryNTestDefinit
 import org.gradle.api.internal.tasks.testing.processors.RunPreviousFailedFirstTestDefinitionProcessor;
 import org.gradle.api.internal.tasks.testing.processors.TestMainAction;
 import org.gradle.api.internal.tasks.testing.results.TestRetryShieldingTestResultProcessor;
+import org.gradle.api.internal.tasks.testing.retry.RetryAwareTestDefinitionProcessorFactory;
 import org.gradle.api.internal.tasks.testing.retry.RetryTestResultProcessor;
+import org.gradle.api.internal.tasks.testing.retry.TestRetryClassCriteria;
 import org.gradle.api.internal.tasks.testing.worker.ForkedTestClasspath;
 import org.gradle.api.internal.tasks.testing.worker.ForkingTestDefinitionProcessor;
 import org.gradle.api.logging.Logger;
@@ -47,10 +49,12 @@ import org.gradle.internal.time.Clock;
 import org.gradle.internal.work.WorkerLeaseService;
 import org.gradle.process.internal.worker.WorkerProcessFactory;
 import org.gradle.util.internal.IncubationLogger;
+import org.jspecify.annotations.Nullable;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -89,28 +93,44 @@ public class DefaultTestExecuter implements TestExecuter<JvmTestExecutionSpec> {
     public void execute(final JvmTestExecutionSpec testExecutionSpec, TestResultProcessor testResultProcessor) {
         int maxRetries = retry.getMaxRetries().getOrElse(0);
         if (maxRetries <= 0) {
-            executeRound(testExecutionSpec, testResultProcessor);
+            executeRound(testExecutionSpec, testResultProcessor, null, Collections.emptyMap());
             return;
         }
         TestFramework testFramework = testExecutionSpec.getTestFramework();
         if (!(testFramework instanceof JUnitPlatformTestFramework || testFramework instanceof JUnitTestFramework)) {
             // TODO: Retry tests that run with TestNG
             LOGGER.warn("Test retry requested for task {} with unsupported test framework {} - failing tests will not be retried", testExecutionSpec.getIdentityPath(), testFramework.getClass().getName());
-            executeRound(testExecutionSpec, testResultProcessor);
+            executeRound(testExecutionSpec, testResultProcessor, null, Collections.emptyMap());
             return;
         }
 
         // All rounds are reported as one test run. When the failed tests pass in a later round, the test run is reported as successful.
-        RetryTestResultProcessor retryProcessor = RetryTestResultProcessor.create(testResultProcessor, testExecutionSpec, retry);
+        RetryTestResultProcessor retryProcessor = new RetryTestResultProcessor(
+            testResultProcessor,
+            retry.getMaxFailures().getOrElse(0),
+            retry.getFailOnSkippedAfterRetry().getOrElse(true)
+        );
+        // The test workers decide how the tests of a class are retried, since they have the test classes loaded
+        TestRetryClassCriteria classCriteria = new TestRetryClassCriteria(
+            retry.getFilter().getIncludeClasses().get(),
+            retry.getFilter().getIncludeAnnotationClasses().get(),
+            retry.getFilter().getExcludeClasses().get(),
+            retry.getFilter().getExcludeAnnotationClasses().get(),
+            retry.getClassRetry().getIncludeClasses().get(),
+            retry.getClassRetry().getIncludeAnnotationClasses().get()
+        );
         boolean failuresResolved = false;
         try {
             JvmTestExecutionSpec roundSpec = testExecutionSpec;
             int retryCount = 0;
+            // The failed tests that a test framework can select exactly. The other failed tests are selected by the filter.
+            Map<String, Set<String>> retrySelectors = Collections.emptyMap();
             while (true) {
-                executeRound(roundSpec, retryProcessor);
+                executeRound(roundSpec, retryProcessor, classCriteria, retrySelectors);
                 if (retryProcessor.lastRun()) {
                     break;
                 }
+                retrySelectors = retryProcessor.getRetrySelectors();
                 roundSpec = testExecutionSpec.copyWithTestFramework(testFramework.copyWithFilters(retryProcessor.createRetryFilter()));
                 retryProcessor.reset(++retryCount == maxRetries);
             }
@@ -124,14 +144,17 @@ public class DefaultTestExecuter implements TestExecuter<JvmTestExecutionSpec> {
         }
     }
 
-    private void executeRound(final JvmTestExecutionSpec testExecutionSpec, TestResultProcessor testResultProcessor) {
+    private void executeRound(final JvmTestExecutionSpec testExecutionSpec, TestResultProcessor testResultProcessor, @Nullable TestRetryClassCriteria retryClassCriteria, Map<String, Set<String>> retrySelectors) {
         final TestFramework testFramework = testExecutionSpec.getTestFramework();
         // Cast away from ? so we don't need to propagate the wildcard everywhere
         // This is safe because the frameworks that don't accept all TestDefinitions will have the dir selection filtered out earlier
         // If a TestFramework begins to reject ClassTestDefinitions, this needs rethinking.
-        final WorkerTestDefinitionProcessorFactory<TestDefinition> testInstanceFactory = Cast.uncheckedNonnullCast(
+        final WorkerTestDefinitionProcessorFactory<TestDefinition> frameworkProcessorFactory = Cast.uncheckedNonnullCast(
             testFramework.getProcessorFactory()
         );
+        final WorkerTestDefinitionProcessorFactory<TestDefinition> testInstanceFactory = retryClassCriteria == null
+            ? frameworkProcessorFactory
+            : new RetryAwareTestDefinitionProcessorFactory<>(frameworkProcessorFactory, retryClassCriteria, retrySelectors);
 
         ForkedTestClasspath classpath = testClasspathFactory.create(
             testExecutionSpec.getClasspath(),

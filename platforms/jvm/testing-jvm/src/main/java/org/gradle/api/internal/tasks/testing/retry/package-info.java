@@ -13,9 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 /**
- * Minimal built-in test retry runtime, ported from the external test-retry plugin.
+ * Built-in retry of failed tests.
  */
 @NullMarked
 package org.gradle.api.internal.tasks.testing.retry;

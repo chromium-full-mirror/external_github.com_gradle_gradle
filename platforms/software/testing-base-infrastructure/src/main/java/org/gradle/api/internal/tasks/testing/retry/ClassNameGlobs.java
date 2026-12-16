@@ -23,13 +23,13 @@ import java.util.stream.Collectors;
 /**
  * Matches class names against glob patterns where '*' matches any sequence of characters.
  */
-final class ClassNameGlobs {
+public final class ClassNameGlobs {
 
     private static final Pattern STAR = Pattern.compile("\\*");
 
     private final List<Pattern> patterns;
 
-    ClassNameGlobs(Collection<String> globs) {
+    public ClassNameGlobs(Collection<String> globs) {
         this.patterns = globs.stream().map(ClassNameGlobs::toPattern).collect(Collectors.toList());
     }
 
@@ -41,15 +41,15 @@ final class ClassNameGlobs {
         return Pattern.compile(regex);
     }
 
-    boolean isEmpty() {
+    public boolean isEmpty() {
         return patterns.isEmpty();
     }
 
-    boolean anyMatch(String className) {
+    public boolean anyMatch(String className) {
         return patterns.stream().anyMatch(p -> p.matcher(className).matches());
     }
 
-    boolean anyMatch(Collection<String> classNames) {
+    public boolean anyMatch(Collection<String> classNames) {
         return classNames.stream().anyMatch(this::anyMatch);
     }
 }

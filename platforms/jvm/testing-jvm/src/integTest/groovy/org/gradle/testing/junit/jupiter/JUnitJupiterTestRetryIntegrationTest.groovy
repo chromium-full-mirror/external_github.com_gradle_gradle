@@ -55,9 +55,9 @@ class JUnitJupiterTestRetryIntegrationTest extends AbstractTestRetryIntegrationT
         when:
         succeeds("test")
 
-        then: "all invocations of the test method are retried, since they cannot be selected individually"
+        then: "only the failed invocation of the test method is retried"
         attempts("flaky") == 2
-        attempts("passes") == 2
+        attempts("passes") == 1
     }
 
     def "retries dynamic tests"() {
@@ -87,9 +87,9 @@ class JUnitJupiterTestRetryIntegrationTest extends AbstractTestRetryIntegrationT
         when:
         succeeds("test")
 
-        then: "all tests of the factory are retried, since they cannot be selected individually"
+        then: "only the failed test of the factory is retried"
         attempts("dynamic-flaky") == 2
-        attempts("dynamic-passes") == 2
+        attempts("dynamic-passes") == 1
     }
 
     def "retries a failing test in a nested class"() {
@@ -150,7 +150,7 @@ class JUnitJupiterTestRetryIntegrationTest extends AbstractTestRetryIntegrationT
         attempts("nested-flaky") == 2
     }
 
-    def "retries all invocations of a parameterized test in a super class"() {
+    def "retries the failed invocation of a parameterized test in a super class"() {
         given:
         buildFile << """
             dependencies {
@@ -185,9 +185,9 @@ class JUnitJupiterTestRetryIntegrationTest extends AbstractTestRetryIntegrationT
         when:
         fails("test")
 
-        then: "the failed invocation cannot be selected on its own"
+        then:
         failure.assertHasCause("There were failing tests")
-        attempts("parameter-0") == 2
+        attempts("parameter-0") == 1
         attempts("parameter-1") == 2
     }
 
