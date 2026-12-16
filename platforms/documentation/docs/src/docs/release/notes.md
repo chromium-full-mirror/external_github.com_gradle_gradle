@@ -115,7 +115,7 @@ javaLibrary {
 
 The project file holds no Java version, no group, no version and no Checkstyle version, because these values are defaults of the settings file.
 Your editor shows the [provenance](https://declarative.gradle.org/glossary/#provenance) of each value, such as the defaults rule headed by `Checkstyle` for the Checkstyle version.
-We ship no declarative plugin for Java projects yet, so `javaLibrary` comes from `local.jvm-ecosystem`, a plugin of Acme Store.
+Gradle does not ship a declarative plugin for Java projects yet, so `javaLibrary` comes from `local.jvm-ecosystem`, a plugin of Acme Store.
 
 If you start using XDL today, be ready to update your build at each Gradle release.
 The Groovy DSL and the Kotlin DSL stay supported.
