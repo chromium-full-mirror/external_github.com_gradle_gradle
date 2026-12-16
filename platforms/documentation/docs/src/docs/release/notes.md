@@ -76,7 +76,7 @@ Gradle 9.10 introduces [XDL](https://declarative.gradle.org/), the eXtensible Da
 With XDL, plugin authors declare types in schemas, and build authors write only data in `settings.gradle.xdl` and `build.gradle.xdl` files.
 Gradle validates each file against the schemas of its plugins.
 
-In this excerpt of the settings file of [Acme Store](https://declarative.gradle.org/get-started/sample-build/), a sample build, you declare a plugin and write three [defaults rules](https://declarative.gradle.org/glossary/#defaults-rule):
+This excerpt of the settings file of [Acme Store](https://declarative.gradle.org/get-started/sample-build/), a sample build, declares a plugin and three [defaults rules](https://declarative.gradle.org/glossary/#defaults-rule):
 
 ```xdl
 settings {
