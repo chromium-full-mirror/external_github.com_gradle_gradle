@@ -119,7 +119,8 @@ We ship no declarative plugin for Java projects yet, so `javaLibrary` comes from
 
 If you start using XDL today, be ready to update your build at each Gradle release.
 The Groovy DSL and the Kotlin DSL stay supported.
-If you used DCL, the Declarative Configuration Language, see [From DCL to XDL](https://declarative.gradle.org/resources/dcl-prototype/#from-dcl-to-xdl), because Gradle 10.0 removes DCL.
+Gradle 10.0.0 removes DCL, the Declarative Configuration Language.
+If you used DCL, see [From DCL to XDL](https://declarative.gradle.org/resources/dcl-prototype/#from-dcl-to-xdl).
 
 For feedback, join `#declarative-gradle` on the [Gradle community Slack](https://gradle.org/slack-invite), or [report a problem](https://declarative.gradle.org/resources/feedback/#issues).
 See [declarative.gradle.org](https://declarative.gradle.org/) to get started.
